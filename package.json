@@ -1,0 +1,55 @@
+{
+	"name": "n8n-nodes-sitemap-parser",
+	"version": "0.1.0",
+	"description": "n8n community node for parsing sitemaps with recursive sitemap index traversal",
+	"license": "MIT",
+	"homepage": "https://github.com/flakz/n8n-nodes-sitemap-parser",
+	"keywords": [
+		"n8n-community-node-package",
+		"sitemap",
+		"xml",
+		"crawler",
+		"scraper"
+	],
+	"author": {
+		"name": "flakz",
+		"email": "flakz@users.noreply.github.com"
+	},
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/flakz/n8n-nodes-sitemap-parser.git"
+	},
+	"scripts": {
+		"build": "n8n-node build",
+		"build:watch": "tsc --watch",
+		"dev": "n8n-node dev",
+		"lint": "n8n-node lint",
+		"lint:fix": "n8n-node lint --fix",
+		"release": "n8n-node release",
+		"prepublishOnly": "n8n-node prerelease"
+	},
+	"files": [
+		"dist"
+	],
+	"n8n": {
+		"n8nNodesApiVersion": 1,
+		"strict": false,
+		"credentials": [],
+		"nodes": [
+			"dist/nodes/SitemapParser/SitemapParser.node.js"
+		]
+	},
+	"dependencies": {
+		"fast-xml-parser": "^4.5.3"
+	},
+	"devDependencies": {
+		"@n8n/node-cli": "*",
+		"eslint": "9.39.4",
+		"prettier": "3.8.3",
+		"release-it": "20.0.1",
+		"typescript": "5.9.3"
+	},
+	"peerDependencies": {
+		"n8n-workflow": "*"
+	}
+}

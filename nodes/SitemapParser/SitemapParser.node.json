@@ -1,0 +1,14 @@
+{
+	"node": "n8n-nodes-base.sitemapParser",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Data Transformation"],
+	"resources": {
+		"primaryDocumentation": [
+			{
+				"url": "https://github.com/n8n-io/n8n-nodes-sitemap-parser"
+			}
+		]
+	},
+	"alias": ["sitemap", "xml", "crawl", "scrape", "urls", "site"]
+}
