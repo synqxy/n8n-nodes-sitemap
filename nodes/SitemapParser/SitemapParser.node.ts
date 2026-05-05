@@ -234,7 +234,7 @@ export class SitemapParser implements INodeType {
 				if (inputType === 'domain') {
 					// Try to discover sitemaps from the domain
 					const discovered = await discoverSitemaps(this, targetUrl, userAgent, timeout);
-					sitemapUrls.push(...discovered);
+					for (const d of discovered) sitemapUrls.push(d);
 				} else {
 					// Direct sitemap URL
 					sitemapUrls.push(targetUrl);
@@ -262,7 +262,7 @@ export class SitemapParser implements INodeType {
 						userAgent,
 						visited,
 					);
-					allUrls.push(...urls);
+					for (const u of urls) allUrls.push(u);
 				}
 
 				// Apply filters
@@ -547,8 +547,8 @@ async function parseSitemapRecursive(
 
 		// Collect URLs and enqueue children for next iteration
 		for (const { urls, children } of batchResults) {
-			results.push(...urls);
-			queue.push(...children);
+			for (const u of urls) results.push(u);
+			for (const c of children) queue.push(c);
 		}
 	}
 
