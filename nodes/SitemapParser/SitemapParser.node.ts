@@ -256,7 +256,6 @@ export class SitemapParser implements INodeType {
 					const urls = await parseSitemapRecursive(
 						this,
 						sitemapUrl,
-						0,
 						maxDepth,
 						concurrency,
 						timeout,
@@ -462,101 +461,94 @@ async function discoverSitemaps(
 
 async function parseSitemapRecursive(
 	context: IExecuteFunctions,
-	sitemapUrl: string,
-	currentDepth: number,
+	startUrl: string,
 	maxDepth: number,
 	concurrency: number,
 	timeout: number,
 	userAgent: string,
 	visited: Set<string>,
 ): Promise<DiscoveredUrl[]> {
-	// Prevent infinite loops
-	if (currentDepth > maxDepth) {
-		return [];
-	}
-
-	// Normalize URL and prevent revisits
-	const normalizedUrl = sitemapUrl.trim();
-	if (visited.has(normalizedUrl)) {
-		return [];
-	}
-	visited.add(normalizedUrl);
-
-	let xmlContent: string;
-	try {
-		xmlContent = await fetchSitemapContent(context, normalizedUrl, timeout, userAgent);
-	} catch {
-		// Skip inaccessible sitemaps
-		return [];
-	}
-
-	// Parse XML
-	let parsed: Record<string, unknown>;
-	try {
-		parsed = parseXml(xmlContent);
-	} catch {
-		return [];
-	}
-
 	const results: DiscoveredUrl[] = [];
 
-	// Check if it's a sitemapindex (contains child sitemaps)
-	if (parsed.sitemapindex) {
-		const sitemapindex = parsed.sitemapindex as Record<string, unknown>;
-		const sitemaps = sitemapindex.sitemap as SitemapUrl[] | SitemapUrl | undefined;
+	// Queue of [url, depth] to process iteratively — avoids call stack overflow
+	const queue: Array<{ url: string; depth: number }> = [{ url: startUrl, depth: 0 }];
 
-		if (sitemaps) {
-			const sitemapArray = Array.isArray(sitemaps) ? sitemaps : [sitemaps];
+	while (queue.length > 0) {
+		// Drain current batch (all items at current frontier)
+		const batch = queue.splice(0);
 
-			// Process child sitemaps with concurrency control
-			const childUrls = await processWithConcurrency(
-				sitemapArray,
-				async (sitemap) => {
-					const loc = extractText(sitemap.loc);
-					if (loc) {
-						return parseSitemapRecursive(
-							context,
-							loc,
-							currentDepth + 1,
-							maxDepth,
-							concurrency,
-							timeout,
-							userAgent,
-							visited,
-						);
-					}
-					return [];
-				},
-				concurrency,
-			);
+		const batchResults = await processWithConcurrency(
+			batch,
+			async (item) => {
+				const { url, depth } = item;
 
-			for (const urls of childUrls) {
-				results.push(...urls);
-			}
-		}
-	}
+				if (depth > maxDepth) return { urls: [] as DiscoveredUrl[], children: [] as Array<{ url: string; depth: number }> };
 
-	// Check if it's a urlset (contains URLs)
-	if (parsed.urlset) {
-		const urlset = parsed.urlset as Record<string, unknown>;
-		const urls = urlset.url as SitemapUrl[] | SitemapUrl | undefined;
+				const normalizedUrl = url.trim();
+				if (visited.has(normalizedUrl)) return { urls: [] as DiscoveredUrl[], children: [] as Array<{ url: string; depth: number }> };
+				visited.add(normalizedUrl);
 
-		if (urls) {
-			const urlArray = Array.isArray(urls) ? urls : [urls];
-
-			for (const urlEntry of urlArray) {
-				const loc = extractText(urlEntry.loc);
-				if (loc) {
-					results.push({
-						url: loc,
-						lastmod: extractText(urlEntry.lastmod),
-						changefreq: extractText(urlEntry.changefreq),
-						priority: extractText(urlEntry.priority),
-						depth: currentDepth,
-						source: normalizedUrl,
-					});
+				let xmlContent: string;
+				try {
+					xmlContent = await fetchSitemapContent(context, normalizedUrl, timeout, userAgent);
+				} catch {
+					return { urls: [] as DiscoveredUrl[], children: [] as Array<{ url: string; depth: number }> };
 				}
-			}
+
+				let parsed: Record<string, unknown>;
+				try {
+					parsed = parseXml(xmlContent);
+				} catch {
+					return { urls: [] as DiscoveredUrl[], children: [] as Array<{ url: string; depth: number }> };
+				}
+
+				const urls: DiscoveredUrl[] = [];
+				const children: Array<{ url: string; depth: number }> = [];
+
+				// Sitemap index → enqueue children
+				if (parsed.sitemapindex) {
+					const sitemapindex = parsed.sitemapindex as Record<string, unknown>;
+					const sitemaps = sitemapindex.sitemap as SitemapUrl[] | SitemapUrl | undefined;
+					if (sitemaps) {
+						const arr = Array.isArray(sitemaps) ? sitemaps : [sitemaps];
+						for (const s of arr) {
+							const loc = extractText(s.loc);
+							if (loc) children.push({ url: loc, depth: depth + 1 });
+						}
+					}
+				}
+
+				// URL set → collect URLs
+				if (parsed.urlset) {
+					const urlset = parsed.urlset as Record<string, unknown>;
+					const urlEntries = urlset.url as SitemapUrl[] | SitemapUrl | undefined;
+					if (urlEntries) {
+						const arr = Array.isArray(urlEntries) ? urlEntries : [urlEntries];
+						for (const entry of arr) {
+							const loc = extractText(entry.loc);
+							if (loc) {
+								urls.push({
+									url: loc,
+									lastmod: extractText(entry.lastmod),
+									changefreq: extractText(entry.changefreq),
+									priority: extractText(entry.priority),
+									depth,
+									source: normalizedUrl,
+								});
+							}
+						}
+					}
+				}
+
+				return { urls, children };
+			},
+			concurrency,
+		);
+
+		// Collect URLs and enqueue children for next iteration
+		for (const { urls, children } of batchResults) {
+			results.push(...urls);
+			queue.push(...children);
 		}
 	}
 
