@@ -40,7 +40,7 @@
 		]
 	},
 	"dependencies": {
-		"fast-xml-parser": "^4.5.3"
+		"fast-xml-parser": "^5.7.3"
 	},
 	"devDependencies": {
 		"@n8n/node-cli": "*",
